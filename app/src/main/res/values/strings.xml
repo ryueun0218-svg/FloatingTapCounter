@@ -10,7 +10,12 @@
     <string name="btn_start_overlay">캐릭터 띄우기</string>
     <string name="btn_stop_overlay">캐릭터 끄기</string>
     <string name="btn_reset_count">숫자 초기화</string>
-    <string name="tip_text">• 캐릭터를 누르면 살짝 눌리며 숫자가 1 올라가요.\n• 캐릭터를 끌어서 원하는 위치로 옮길 수 있어요.\n• 캐릭터 오른쪽 위의 × 버튼으로 바로 끌 수 있어요.\n• 앱을 닫아도 숫자는 자동으로 저장돼요.</string>
+    <string name="btn_change_image">캐릭터 이미지 바꾸기</string>
+    <string name="btn_reset_image">기본 이미지로</string>
+    <string name="tip_text">• 캐릭터를 탭하면 살짝 눌리며 숫자가 1 올라가요.\n• 캐릭터를 끌어서 원하는 위치로 옮길 수 있어요.\n• 좌우로 살살 문질러 쓰다듬으면 기분 좋게 흔들려요.\n• 가만히 두면 혼자 폴짝폴짝 점프해요.\n• 떠 있을 땐 숫자나 × 버튼이 보이지 않으며, 상단 알림의 \'끄기\'나 이 앱의 \'캐릭터 끄기\' 버튼으로 끌 수 있어요.\n• 가로모드와 세로모드를 모두 지원해요.</string>
+    <string name="toast_image_updated">캐릭터 이미지를 바꿨어요!</string>
+    <string name="toast_image_reset">기본 캐릭터 이미지로 되돌렸어요.</string>
+    <string name="toast_image_failed">이미지를 불러오지 못했어요. 다른 사진을 선택해 주세요.</string>
     <string name="reset_dialog_title">숫자를 초기화할까요?</string>
     <string name="reset_dialog_message">저장된 터치 횟수가 0으로 바뀝니다.</string>
     <string name="reset_confirm">초기화</string>

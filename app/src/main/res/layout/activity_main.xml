@@ -12,7 +12,7 @@
         android:gravity="center_horizontal"
         android:orientation="vertical"
         android:paddingHorizontal="20dp"
-        android:paddingTop="28dp"
+        android:paddingTop="24dp"
         android:paddingBottom="32dp">
 
         <TextView
@@ -32,31 +32,72 @@
             android:textColor="@color/brown_muted"
             android:textSize="14sp" />
 
-        <!-- Preview & Saved Counter Card -->
+        <!-- Preview, Image Picker & Saved Counter Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="20dp"
             android:background="@drawable/bg_white_card"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_horizontal"
             android:orientation="vertical"
             android:paddingHorizontal="20dp"
-            android:paddingVertical="24dp">
+            android:paddingVertical="22dp">
 
             <FrameLayout
-                android:layout_width="160dp"
-                android:layout_height="140dp"
-                android:background="@drawable/bg_soft_card">
+                android:layout_width="180dp"
+                android:layout_height="168dp"
+                android:background="@drawable/bg_soft_card"
+                android:clipChildren="false"
+                android:clipToPadding="false">
 
                 <ImageView
                     android:id="@+id/imgPreviewMascot"
-                    android:layout_width="124dp"
-                    android:layout_height="124dp"
-                    android:layout_gravity="center"
+                    android:layout_width="116dp"
+                    android:layout_height="116dp"
+                    android:layout_gravity="center_horizontal|bottom"
+                    android:layout_marginBottom="16dp"
                     android:contentDescription="@string/content_desc_mascot"
                     android:scaleType="fitCenter"
                     android:src="@drawable/mascot_character" />
             </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnChangeImage"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/btn_change_image"
+                    android:textColor="@color/accent_coral_dark"
+                    android:textSize="13sp"
+                    app:backgroundTint="@color/accent_peach_soft"
+                    app:cornerRadius="14dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnResetImage"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/btn_reset_image"
+                    android:textColor="@color/brown_muted"
+                    android:textSize="13sp"
+                    android:visibility="gone"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="@color/divider_warm" />
+            </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
@@ -123,10 +164,10 @@
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:text="@string/btn_grant_permission"
+                android:textColor="@color/accent_coral_dark"
                 android:textSize="13sp"
                 app:backgroundTint="@color/accent_peach_soft"
-                app:cornerRadius="14dp"
-                android:textColor="@color/accent_coral_dark" />
+                app:cornerRadius="14dp" />
 
         </LinearLayout>
 

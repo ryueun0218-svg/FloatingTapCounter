@@ -22,29 +22,36 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.view.animation.OvershootInterpolator
-import android.widget.ImageButton
-import android.widget.TextView
+import android.widget.ImageView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.sin
 
 class FloatingOverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var notificationManager: NotificationManager
     private var overlayView: View? = null
+    private var imgMascot: ImageView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
-    private var tvOverlayCount: TextView? = null
-    private var mascotContainer: View? = null
+    private var mascotAnimator: MascotAnimator? = null
     private var isOverlayRunning = false
+    private var lastScreenWidth = 0
+    private var lastScreenHeight = 0
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == CounterPrefs.KEY_COUNT) {
-            val count = CounterPrefs.getCount(this)
-            tvOverlayCount?.post {
-                tvOverlayCount?.text = count.toString()
-                updateNotification(count)
+        when (key) {
+            CounterPrefs.KEY_COUNT -> {
+                val count = CounterPrefs.getCount(this)
+                overlayView?.post { updateNotification(count) }
+            }
+
+            CounterPrefs.KEY_IMAGE_VERSION -> {
+                imgMascot?.let { iv ->
+                    iv.post { CounterPrefs.applyMascotImage(this, iv) }
+                }
             }
         }
     }
@@ -65,6 +72,7 @@ class FloatingOverlayService : Service() {
 
         if (!Settings.canDrawOverlays(this)) {
             CounterPrefs.setRunning(this, false)
+            isServiceRunning = false
             stopSelf()
             return START_NOT_STICKY
         }
@@ -74,7 +82,8 @@ class FloatingOverlayService : Service() {
         if (overlayView == null) {
             showOverlay()
         } else {
-            tvOverlayCount?.text = CounterPrefs.getCount(this).toString()
+            imgMascot?.let { CounterPrefs.applyMascotImage(this, it) }
+            updateNotification(CounterPrefs.getCount(this))
         }
 
         isOverlayRunning = true
@@ -87,10 +96,36 @@ class FloatingOverlayService : Service() {
         super.onConfigurationChanged(newConfig)
         val view = overlayView ?: return
         val params = layoutParams ?: return
-        val (clampedX, clampedY) = clampToScreen(params.x, params.y, view)
-        params.x = clampedX
-        params.y = clampedY
-        runCatching { windowManager.updateViewLayout(view, params) }
+        val oldW = lastScreenWidth
+        val oldH = lastScreenHeight
+        val oldX = params.x
+        val oldY = params.y
+
+        view.post {
+            val (newW, newH) = getScreenSize()
+            val (viewW, viewH) = getOverlaySize(view)
+            val oldMaxX = (oldW - viewW).coerceAtLeast(1)
+            val oldMaxY = (oldH - viewH).coerceAtLeast(1)
+            val newMaxX = (newW - viewW).coerceAtLeast(0)
+            val newMaxY = (newH - viewH).coerceAtLeast(0)
+
+            val targetX = if (oldW > 0 && newW != oldW) {
+                ((oldX.toFloat() / oldMaxX.toFloat()) * newMaxX).toInt()
+            } else {
+                oldX
+            }
+            val targetY = if (oldH > 0 && newH != oldH) {
+                ((oldY.toFloat() / oldMaxY.toFloat()) * newMaxY).toInt()
+            } else {
+                oldY
+            }
+
+            params.x = targetX.coerceIn(0, newMaxX)
+            params.y = targetY.coerceIn(0, newMaxY)
+            lastScreenWidth = newW
+            lastScreenHeight = newH
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
     }
 
     override fun onDestroy() {
@@ -174,16 +209,20 @@ class FloatingOverlayService : Service() {
     @SuppressLint("ClickableViewAccessibility")
     private fun showOverlay() {
         val view = LayoutInflater.from(this).inflate(R.layout.overlay_floating_mascot, null)
-        val container = view.findViewById<View>(R.id.mascotContainer)
-        val countText = view.findViewById<TextView>(R.id.tvOverlayCount)
-        val closeButton = view.findViewById<ImageButton>(R.id.btnClose)
+        val mascotView = view.findViewById<ImageView>(R.id.imgMascot)
+        CounterPrefs.applyMascotImage(this, mascotView)
 
-        countText.text = CounterPrefs.getCount(this).toString()
+        val animator = MascotAnimator(mascotView)
+        val density = resources.displayMetrics.density
+        val (screenW, screenH) = getScreenSize()
+        lastScreenWidth = screenW
+        lastScreenHeight = screenH
 
-        val displayMetrics = resources.displayMetrics
-        val defaultX = (displayMetrics.widthPixels - (124 * displayMetrics.density).toInt()) / 2
-        val defaultY = (displayMetrics.heightPixels * 0.28f).toInt()
+        val defaultX = (screenW - (132 * density).toInt()) / 2
+        val defaultY = (screenH * 0.28f).toInt()
         val savedPos = CounterPrefs.getPosition(this)
+        val maxXInit = (screenW - (132 * density).toInt()).coerceAtLeast(0)
+        val maxYInit = (screenH - (138 * density).toInt()).coerceAtLeast(0)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -194,61 +233,143 @@ class FloatingOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = savedPos?.first ?: defaultX
-            y = savedPos?.second ?: defaultY
+            x = (savedPos?.first ?: defaultX).coerceIn(0, maxXInit)
+            y = (savedPos?.second ?: defaultY).coerceIn(0, maxYInit)
         }
 
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val petDirThreshold = 10f * density
+        val petMaxVerticalDrift = 52f * density
+        val petMaxStartDistance = 76f * density
+
         var initialX = 0
         var initialY = 0
         var initialTouchX = 0f
         var initialTouchY = 0f
+        var prevTouchX = 0f
+        var pendingDir = 0
+        var lastDir = 0
+        var dirAccumX = 0f
+        var reversals = 0
+        var petTravel = 0f
         var isDragging = false
+        var isPetting = false
 
-        container.setOnTouchListener { v, event ->
+        mascotView.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    animator.pauseForInteraction()
                     initialX = params.x
                     initialY = params.y
                     initialTouchX = event.rawX
                     initialTouchY = event.rawY
+                    prevTouchX = event.rawX
+                    pendingDir = 0
+                    lastDir = 0
+                    dirAccumX = 0f
+                    reversals = 0
+                    petTravel = 0f
                     isDragging = false
-                    animatePressDown(v)
+                    isPetting = false
+                    animator.animatePressDown()
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - initialTouchX).toInt()
-                    val dy = (event.rawY - initialTouchY).toInt()
-                    if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
-                        isDragging = true
-                        animateReleaseSoft(v)
+                    val dx = event.rawX - initialTouchX
+                    val dy = event.rawY - initialTouchY
+                    val stepDx = event.rawX - prevTouchX
+                    prevTouchX = event.rawX
+
+                    // Detect horizontal back-and-forth rubbing for petting gesture
+                    val stepDir = when {
+                        stepDx > 1.5f -> 1
+                        stepDx < -1.5f -> -1
+                        else -> 0
                     }
-                    if (isDragging) {
-                        val (clampedX, clampedY) = clampToScreen(initialX + dx, initialY + dy, view)
-                        params.x = clampedX
-                        params.y = clampedY
+                    if (stepDir != 0) {
+                        if (stepDir == pendingDir) {
+                            dirAccumX += abs(stepDx)
+                        } else {
+                            pendingDir = stepDir
+                            dirAccumX = abs(stepDx)
+                        }
+                        if (dirAccumX >= petDirThreshold) {
+                            if (lastDir != 0 && lastDir != pendingDir) {
+                                reversals++
+                            }
+                            lastDir = pendingDir
+                            dirAccumX = 0f
+                        }
+                    }
+
+                    val distFromStart = hypot(dx, dy)
+                    if (!isPetting &&
+                        reversals >= 1 &&
+                        abs(dy) < petMaxVerticalDrift &&
+                        distFromStart < petMaxStartDistance
+                    ) {
+                        isPetting = true
+                        isDragging = false
+                        params.x = initialX
+                        params.y = initialY
                         runCatching { windowManager.updateViewLayout(view, params) }
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+
+                    if (isPetting) {
+                        petTravel += abs(stepDx)
+                        val waveAngle = sin((petTravel / (26f * density)).toDouble()).toFloat() * 15f
+                        val directLean = (dx / (28f * density)).coerceIn(-1f, 1f) * 6f
+                        animator.updatePetTilt(waveAngle + directLean)
+                    } else {
+                        if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                            isDragging = true
+                            animator.animateReleaseSoft()
+                        }
+                        if (isDragging) {
+                            val (clampedX, clampedY) = clampToScreen(
+                                initialX + dx.toInt(),
+                                initialY + dy.toInt(),
+                                view
+                            )
+                            params.x = clampedX
+                            params.y = clampedY
+                            runCatching { windowManager.updateViewLayout(view, params) }
+                        }
                     }
                     true
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    if (isDragging) {
-                        CounterPrefs.savePosition(this, params.x, params.y)
-                        animateReleaseSoft(v)
-                    } else {
-                        animateTapBounce(v, countText)
-                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        val newCount = CounterPrefs.incrementCount(this)
-                        countText.text = newCount.toString()
-                        updateNotification(newCount)
+                    when {
+                        isPetting -> {
+                            animator.animatePetRelease()
+                        }
+
+                        isDragging -> {
+                            CounterPrefs.savePosition(this, params.x, params.y)
+                            animator.animateReleaseSoft()
+                        }
+
+                        else -> {
+                            animator.animateTapBounce()
+                            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            val newCount = CounterPrefs.incrementCount(this)
+                            updateNotification(newCount)
+                        }
                     }
+                    animator.resumeAfterInteraction()
                     true
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
-                    animateReleaseSoft(v)
+                    if (isPetting) {
+                        animator.animatePetRelease()
+                    } else {
+                        animator.animateReleaseSoft()
+                    }
+                    animator.resumeAfterInteraction()
                     true
                 }
 
@@ -256,77 +377,51 @@ class FloatingOverlayService : Service() {
             }
         }
 
-        closeButton.setOnClickListener {
-            stopSelf()
-        }
-
         overlayView = view
+        imgMascot = mascotView
         layoutParams = params
-        mascotContainer = container
-        tvOverlayCount = countText
+        mascotAnimator = animator
 
         windowManager.addView(view, params)
+        animator.startIdleLoop()
+    }
+
+    private fun getScreenSize(): Pair<Int, Int> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val dm = resources.displayMetrics
+            dm.widthPixels to dm.heightPixels
+        }
+    }
+
+    private fun getOverlaySize(view: View): Pair<Int, Int> {
+        val density = resources.displayMetrics.density
+        val w = if (view.width > 0) view.width else (132 * density).toInt()
+        val h = if (view.height > 0) view.height else (138 * density).toInt()
+        return w to h
     }
 
     private fun clampToScreen(x: Int, y: Int, view: View): Pair<Int, Int> {
-        val dm = resources.displayMetrics
-        val viewWidth = if (view.width > 0) view.width else (120 * dm.density).toInt()
-        val viewHeight = if (view.height > 0) view.height else (130 * dm.density).toInt()
-        val maxX = (dm.widthPixels - viewWidth).coerceAtLeast(0)
-        val maxY = (dm.heightPixels - viewHeight).coerceAtLeast(0)
+        val (screenW, screenH) = getScreenSize()
+        lastScreenWidth = screenW
+        lastScreenHeight = screenH
+        val (viewWidth, viewHeight) = getOverlaySize(view)
+        val maxX = (screenW - viewWidth).coerceAtLeast(0)
+        val maxY = (screenH - viewHeight).coerceAtLeast(0)
         return x.coerceIn(0, maxX) to y.coerceIn(0, maxY)
     }
 
-    private fun animatePressDown(target: View) {
-        target.animate().cancel()
-        target.animate()
-            .scaleX(1.06f)
-            .scaleY(0.84f)
-            .translationY(6f)
-            .setDuration(75L)
-            .start()
-    }
-
-    private fun animateReleaseSoft(target: View) {
-        target.animate().cancel()
-        target.animate()
-            .scaleX(1.0f)
-            .scaleY(1.0f)
-            .translationY(0f)
-            .setDuration(120L)
-            .setInterpolator(OvershootInterpolator(1.6f))
-            .start()
-    }
-
-    private fun animateTapBounce(mascot: View, badge: View) {
-        mascot.animate().cancel()
-        mascot.animate()
-            .scaleX(1.0f)
-            .scaleY(1.0f)
-            .translationY(0f)
-            .setDuration(240L)
-            .setInterpolator(OvershootInterpolator(3.0f))
-            .start()
-
-        badge.animate().cancel()
-        badge.scaleX = 1.24f
-        badge.scaleY = 1.24f
-        badge.animate()
-            .scaleX(1.0f)
-            .scaleY(1.0f)
-            .setDuration(200L)
-            .setInterpolator(OvershootInterpolator(2.4f))
-            .start()
-    }
-
     private fun removeOverlay() {
+        mascotAnimator?.release()
+        mascotAnimator = null
         overlayView?.let { view ->
             runCatching { windowManager.removeView(view) }
         }
         overlayView = null
+        imgMascot = null
         layoutParams = null
-        tvOverlayCount = null
-        mascotContainer = null
     }
 
     companion object {

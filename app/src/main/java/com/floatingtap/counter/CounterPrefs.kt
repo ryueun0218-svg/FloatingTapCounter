@@ -19,6 +19,31 @@ object CounterPrefs {
     private const val KEY_POS_Y = "overlay_pos_y"
     const val KEY_RUNNING = "overlay_running"
     const val KEY_IMAGE_VERSION = "mascot_image_version"
+
+    // Customizable motion, size & speech settings
+    const val KEY_MASCOT_SIZE_DP = "mascot_size_dp"
+    const val KEY_JUMP_INTERVAL_SEC = "jump_interval_sec"
+    const val KEY_JUMP_HEIGHT_DP = "jump_height_dp"
+    const val KEY_PET_INTENSITY = "pet_intensity_percent"
+    const val KEY_SPEECH_ENABLED = "speech_enabled"
+    const val KEY_SPEECH_LINES = "speech_lines"
+
+    const val MIN_MASCOT_SIZE_DP = 64
+    const val MAX_MASCOT_SIZE_DP = 240
+    const val DEFAULT_MASCOT_SIZE_DP = 108
+
+    const val MIN_JUMP_INTERVAL_SEC = 1
+    const val MAX_JUMP_INTERVAL_SEC = 15
+    const val DEFAULT_JUMP_INTERVAL_SEC = 4
+
+    const val MIN_JUMP_HEIGHT_DP = 0
+    const val MAX_JUMP_HEIGHT_DP = 60
+    const val DEFAULT_JUMP_HEIGHT_DP = 22
+
+    const val MIN_PET_INTENSITY = 20
+    const val MAX_PET_INTENSITY = 200
+    const val DEFAULT_PET_INTENSITY = 100
+
     private const val CUSTOM_IMAGE_NAME = "custom_mascot.png"
     private const val MAX_IMAGE_DIM = 512
 
@@ -61,6 +86,72 @@ object CounterPrefs {
         prefs(context).edit().putBoolean(KEY_RUNNING, running).apply()
     }
 
+    // Size (dp)
+    fun getMascotSizeDp(context: Context): Int =
+        prefs(context).getInt(KEY_MASCOT_SIZE_DP, DEFAULT_MASCOT_SIZE_DP)
+            .coerceIn(MIN_MASCOT_SIZE_DP, MAX_MASCOT_SIZE_DP)
+
+    fun setMascotSizeDp(context: Context, sizeDp: Int) {
+        prefs(context).edit()
+            .putInt(KEY_MASCOT_SIZE_DP, sizeDp.coerceIn(MIN_MASCOT_SIZE_DP, MAX_MASCOT_SIZE_DP))
+            .apply()
+    }
+
+    // Jump interval (sec)
+    fun getJumpIntervalSec(context: Context): Int =
+        prefs(context).getInt(KEY_JUMP_INTERVAL_SEC, DEFAULT_JUMP_INTERVAL_SEC)
+            .coerceIn(MIN_JUMP_INTERVAL_SEC, MAX_JUMP_INTERVAL_SEC)
+
+    fun setJumpIntervalSec(context: Context, sec: Int) {
+        prefs(context).edit()
+            .putInt(KEY_JUMP_INTERVAL_SEC, sec.coerceIn(MIN_JUMP_INTERVAL_SEC, MAX_JUMP_INTERVAL_SEC))
+            .apply()
+    }
+
+    // Jump height (dp)
+    fun getJumpHeightDp(context: Context): Int =
+        prefs(context).getInt(KEY_JUMP_HEIGHT_DP, DEFAULT_JUMP_HEIGHT_DP)
+            .coerceIn(MIN_JUMP_HEIGHT_DP, MAX_JUMP_HEIGHT_DP)
+
+    fun setJumpHeightDp(context: Context, heightDp: Int) {
+        prefs(context).edit()
+            .putInt(KEY_JUMP_HEIGHT_DP, heightDp.coerceIn(MIN_JUMP_HEIGHT_DP, MAX_JUMP_HEIGHT_DP))
+            .apply()
+    }
+
+    // Petting wiggle intensity (%)
+    fun getPetIntensity(context: Context): Int =
+        prefs(context).getInt(KEY_PET_INTENSITY, DEFAULT_PET_INTENSITY)
+            .coerceIn(MIN_PET_INTENSITY, MAX_PET_INTENSITY)
+
+    fun setPetIntensity(context: Context, percent: Int) {
+        prefs(context).edit()
+            .putInt(KEY_PET_INTENSITY, percent.coerceIn(MIN_PET_INTENSITY, MAX_PET_INTENSITY))
+            .apply()
+    }
+
+    // Speech bubbles
+    fun isSpeechEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SPEECH_ENABLED, true)
+
+    fun setSpeechEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SPEECH_ENABLED, enabled).apply()
+    }
+
+    fun getSpeechRawText(context: Context): String =
+        prefs(context).getString(KEY_SPEECH_LINES, "") ?: ""
+
+    fun setSpeechRawText(context: Context, text: String) {
+        prefs(context).edit().putString(KEY_SPEECH_LINES, text).apply()
+    }
+
+    fun getSpeechLines(context: Context): List<String> =
+        getSpeechRawText(context)
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+
     fun customImageFile(context: Context): File =
         File(context.applicationContext.filesDir, CUSTOM_IMAGE_NAME)
 
@@ -72,7 +163,6 @@ object CounterPrefs {
     fun saveCustomImage(context: Context, uri: Uri): Boolean {
         return runCatching {
             val resolver = context.applicationContext.contentResolver
-            // 1. Decode bounds first to prevent OOM on huge gallery photos
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
             if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return false

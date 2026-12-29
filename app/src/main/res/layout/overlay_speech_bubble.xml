@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/bubbleContainer"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="4dp">
+
+    <ImageView
+        android:id="@+id/imgBubbleTailTop"
+        android:layout_width="18dp"
+        android:layout_height="10dp"
+        android:layout_marginBottom="-1.5dp"
+        android:importantForAccessibility="no"
+        android:rotation="180"
+        android:src="@drawable/ic_speech_tail"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tvBubbleText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_speech_bubble"
+        android:elevation="4dp"
+        android:gravity="center"
+        android:lineSpacingExtra="2dp"
+        android:maxWidth="220dp"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="9dp"
+        android:textColor="@color/brown_ink"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <ImageView
+        android:id="@+id/imgBubbleTailBottom"
+        android:layout_width="18dp"
+        android:layout_height="10dp"
+        android:layout_marginTop="-1.5dp"
+        android:elevation="5dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_speech_tail" />
+
+</LinearLayout>

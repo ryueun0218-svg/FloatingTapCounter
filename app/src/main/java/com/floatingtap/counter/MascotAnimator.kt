@@ -10,6 +10,7 @@ import android.view.View
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import kotlin.math.abs
 import kotlin.random.Random
 
 class MascotAnimator(private val target: View) {
@@ -19,20 +20,38 @@ class MascotAnimator(private val target: View) {
     private var isActive = true
     private var isPausedForTouch = false
 
+    var jumpIntervalSec: Int = CounterPrefs.DEFAULT_JUMP_INTERVAL_SEC
+    var jumpHeightDp: Int = CounterPrefs.DEFAULT_JUMP_HEIGHT_DP
+    var petIntensityPercent: Int = CounterPrefs.DEFAULT_PET_INTENSITY
+
     private val jumpRunnable = object : Runnable {
         override fun run() {
             if (!isActive || isPausedForTouch) return
-            playIdleJump()
-            val nextDelay = Random.nextLong(JUMP_INTERVAL_MIN_MS, JUMP_INTERVAL_MAX_MS)
-            handler.postDelayed(this, nextDelay)
+            if (jumpHeightDp > 0) {
+                playIdleJump()
+            }
+            handler.postDelayed(this, nextJumpDelayMs())
         }
     }
 
-    fun startIdleLoop(initialDelayMs: Long = IDLE_START_DELAY_MS) {
+    fun applyConfigFromPrefs() {
+        val ctx = target.context
+        jumpIntervalSec = CounterPrefs.getJumpIntervalSec(ctx)
+        jumpHeightDp = CounterPrefs.getJumpHeightDp(ctx)
+        petIntensityPercent = CounterPrefs.getPetIntensity(ctx)
+    }
+
+    fun startIdleLoop(initialDelayMs: Long = nextJumpDelayMs()) {
         isActive = true
         isPausedForTouch = false
         handler.removeCallbacks(jumpRunnable)
-        handler.postDelayed(jumpRunnable, initialDelayMs)
+        handler.postDelayed(jumpRunnable, initialDelayMs.coerceAtLeast(600L))
+    }
+
+    fun rescheduleIdleLoop() {
+        if (!isActive || isPausedForTouch) return
+        handler.removeCallbacks(jumpRunnable)
+        handler.postDelayed(jumpRunnable, nextJumpDelayMs())
     }
 
     fun pauseForInteraction() {
@@ -42,11 +61,11 @@ class MascotAnimator(private val target: View) {
         ensureBottomPivot()
     }
 
-    fun resumeAfterInteraction(delayMs: Long = IDLE_START_DELAY_MS) {
+    fun resumeAfterInteraction() {
         if (!isActive) return
         isPausedForTouch = false
         handler.removeCallbacks(jumpRunnable)
-        handler.postDelayed(jumpRunnable, delayMs)
+        handler.postDelayed(jumpRunnable, nextJumpDelayMs())
     }
 
     fun release() {
@@ -94,14 +113,16 @@ class MascotAnimator(private val target: View) {
             .start()
     }
 
-    fun updatePetTilt(angleDeg: Float) {
+    fun updatePetTilt(baseAngleDeg: Float) {
         ensureBottomPivot()
         target.animate().cancel()
-        val clamped = angleDeg.coerceIn(-18f, 18f)
+        val intensity = petIntensityPercent / 100f
+        val maxAngle = (18f * intensity).coerceAtMost(38f)
+        val clamped = (baseAngleDeg * intensity).coerceIn(-maxAngle, maxAngle)
         target.rotation = clamped
-        val absTilt = kotlin.math.abs(clamped) / 18f
-        target.scaleX = 1.0f + 0.06f * absTilt
-        target.scaleY = 1.0f - 0.05f * absTilt
+        val normalized = if (maxAngle > 0f) abs(clamped) / maxAngle else 0f
+        target.scaleX = 1.0f + (0.06f * intensity).coerceAtMost(0.14f) * normalized
+        target.scaleY = 1.0f - (0.05f * intensity).coerceAtMost(0.12f) * normalized
         target.translationY = 0f
     }
 
@@ -118,12 +139,19 @@ class MascotAnimator(private val target: View) {
             .start()
     }
 
+    private fun nextJumpDelayMs(): Long {
+        val baseMs = (jumpIntervalSec.coerceAtLeast(1) * 1000L)
+        val jitter = (baseMs * 0.18f).toLong()
+        if (jitter <= 0L) return baseMs
+        return Random.nextLong((baseMs - jitter).coerceAtLeast(700L), baseMs + jitter + 1L)
+    }
+
     private fun playIdleJump() {
         if (!target.isAttachedToWindow) return
         ensureBottomPivot()
         cancelActiveJump()
 
-        val jumpHeight = -22f * density
+        val jumpHeight = -jumpHeightDp.toFloat() * density
 
         val crouchSet = AnimatorSet().apply {
             playTogether(
@@ -194,10 +222,4 @@ class MascotAnimator(private val target: View) {
 
     private val density: Float
         get() = target.resources.displayMetrics.density
-
-    companion object {
-        const val IDLE_START_DELAY_MS = 3800L
-        const val JUMP_INTERVAL_MIN_MS = 3400L
-        const val JUMP_INTERVAL_MAX_MS = 5200L
-    }
 }

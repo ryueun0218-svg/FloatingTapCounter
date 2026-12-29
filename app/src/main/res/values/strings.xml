@@ -12,7 +12,28 @@
     <string name="btn_reset_count">숫자 초기화</string>
     <string name="btn_change_image">캐릭터 이미지 바꾸기</string>
     <string name="btn_reset_image">기본 이미지로</string>
-    <string name="tip_text">• 캐릭터를 탭하면 살짝 눌리며 숫자가 1 올라가요.\n• 캐릭터를 끌어서 원하는 위치로 옮길 수 있어요.\n• 좌우로 살살 문질러 쓰다듬으면 기분 좋게 흔들려요.\n• 가만히 두면 혼자 폴짝폴짝 점프해요.\n• 떠 있을 땐 숫자나 × 버튼이 보이지 않으며, 상단 알림의 \'끄기\'나 이 앱의 \'캐릭터 끄기\' 버튼으로 끌 수 있어요.\n• 가로모드와 세로모드를 모두 지원해요.</string>
+
+    <string name="section_customize_title">크기 · 움직임 조절</string>
+    <string name="label_mascot_size">캐릭터 크기</string>
+    <string name="label_jump_interval">점프 주기</string>
+    <string name="label_jump_height">점프 높이</string>
+    <string name="label_pet_intensity">쓰다듬기 흔들림 강도</string>
+    <string name="value_dp">%1$ddp</string>
+    <string name="value_sec">약 %1$d초</string>
+    <string name="value_jump_off">끔</string>
+    <string name="value_percent">%1$d%%</string>
+
+    <string name="section_speech_title">대사 말풍선</string>
+    <string name="speech_subtitle">한 줄에 하나씩 입력하면 1분에 2번, 랜덤 타이밍에 말풍선이 떠요</string>
+    <string name="speech_hint">예시)\n오늘도 화이팅!\n물 한 잔 마셔요\n귀엽다~</string>
+    <string name="btn_save_speech">대사 저장</string>
+    <string name="btn_preview_speech">미리보기</string>
+    <string name="toast_speech_saved">대사 %1$d줄을 저장했어요!</string>
+    <string name="toast_speech_empty">먼저 대사를 한 줄 이상 입력해 주세요.</string>
+    <string name="toast_speech_cleared">대사를 모두 비웠어요.</string>
+    <string name="speech_count_saved">저장된 대사: %1$d줄</string>
+
+    <string name="tip_text">• 캐릭터를 탭하면 살짝 눌리며 숫자가 1 올라가요.\n• 캐릭터를 끌어서 원하는 위치로 옮길 수 있어요.\n• 좌우로 살살 문질러 쓰다듬으면 기분 좋게 흔들려요.\n• 가만히 두면 설정한 주기와 높이로 폴짝폴짝 점프해요.\n• 떠 있을 땐 숫자나 × 버튼이 보이지 않으며, 상단 알림의 \'끄기\'나 이 앱의 \'캐릭터 끄기\' 버튼으로 끌 수 있어요.\n• 가로모드와 세로모드를 모두 지원해요.</string>
     <string name="toast_image_updated">캐릭터 이미지를 바꿨어요!</string>
     <string name="toast_image_reset">기본 캐릭터 이미지로 되돌렸어요.</string>
     <string name="toast_image_failed">이미지를 불러오지 못했어요. 다른 사진을 선택해 주세요.</string>

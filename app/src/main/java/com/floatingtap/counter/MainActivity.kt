@@ -8,11 +8,14 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.OvershootInterpolator
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,12 +24,15 @@ import androidx.core.content.ContextCompat
 import com.floatingtap.counter.databinding.ActivityMainBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var previewAnimator: MascotAnimator
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val hidePreviewBubbleRunnable = Runnable { hidePreviewBubble() }
 
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -70,7 +76,11 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         previewAnimator = MascotAnimator(binding.imgPreviewMascot)
+        previewAnimator.applyConfigFromPrefs()
+
         setupPreviewInteractions()
+        setupSliders()
+        setupSpeechControls()
 
         binding.btnChangeImage.setOnClickListener {
             pickImageLauncher.launch(
@@ -106,16 +116,19 @@ class MainActivity : AppCompatActivity() {
         CounterPrefs.prefs(this).registerOnSharedPreferenceChangeListener(prefsListener)
         updateMascotPreview()
         updateUi()
-        previewAnimator.startIdleLoop(initialDelayMs = 2600L)
+        previewAnimator.applyConfigFromPrefs()
+        previewAnimator.startIdleLoop()
     }
 
     override fun onStop() {
+        uiHandler.removeCallbacks(hidePreviewBubbleRunnable)
         previewAnimator.pauseForInteraction()
         CounterPrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         super.onStop()
     }
 
     override fun onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null)
         previewAnimator.release()
         super.onDestroy()
     }
@@ -123,6 +136,156 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateUi()
+    }
+
+    private fun setupSliders() {
+        val sizeDp = CounterPrefs.getMascotSizeDp(this)
+        val intervalSec = CounterPrefs.getJumpIntervalSec(this)
+        val jumpHeightDp = CounterPrefs.getJumpHeightDp(this)
+        val petIntensity = CounterPrefs.getPetIntensity(this)
+
+        binding.sliderSize.value = snapValue(sizeDp.toFloat(), 64f, 240f, 4f)
+        binding.sliderJumpInterval.value = snapValue(intervalSec.toFloat(), 1f, 15f, 1f)
+        binding.sliderJumpHeight.value = snapValue(jumpHeightDp.toFloat(), 0f, 60f, 2f)
+        binding.sliderPetIntensity.value = snapValue(petIntensity.toFloat(), 20f, 200f, 10f)
+
+        updateSliderLabels(sizeDp, intervalSec, jumpHeightDp, petIntensity)
+        applyPreviewSize(sizeDp)
+
+        binding.sliderSize.addOnChangeListener { _, value, fromUser ->
+            val v = value.roundToInt()
+            binding.tvSizeValue.text = getString(R.string.value_dp, v)
+            applyPreviewSize(v)
+            if (fromUser) CounterPrefs.setMascotSizeDp(this, v)
+        }
+
+        binding.sliderJumpInterval.addOnChangeListener { _, value, fromUser ->
+            val v = value.roundToInt()
+            binding.tvJumpIntervalValue.text = getString(R.string.value_sec, v)
+            if (fromUser) {
+                CounterPrefs.setJumpIntervalSec(this, v)
+                previewAnimator.jumpIntervalSec = v
+                previewAnimator.rescheduleIdleLoop()
+            }
+        }
+
+        binding.sliderJumpHeight.addOnChangeListener { _, value, fromUser ->
+            val v = value.roundToInt()
+            binding.tvJumpHeightValue.text =
+                if (v == 0) getString(R.string.value_jump_off) else getString(R.string.value_dp, v)
+            if (fromUser) {
+                CounterPrefs.setJumpHeightDp(this, v)
+                previewAnimator.jumpHeightDp = v
+                if (v > 0) previewAnimator.startIdleLoop(initialDelayMs = 600L)
+            }
+        }
+
+        binding.sliderPetIntensity.addOnChangeListener { _, value, fromUser ->
+            val v = value.roundToInt()
+            binding.tvPetIntensityValue.text = getString(R.string.value_percent, v)
+            if (fromUser) {
+                CounterPrefs.setPetIntensity(this, v)
+                previewAnimator.petIntensityPercent = v
+            }
+        }
+    }
+
+    private fun snapValue(value: Float, min: Float, max: Float, step: Float): Float {
+        val clamped = value.coerceIn(min, max)
+        val steps = ((clamped - min) / step).roundToInt()
+        return (min + steps * step).coerceIn(min, max)
+    }
+
+    private fun updateSliderLabels(sizeDp: Int, intervalSec: Int, heightDp: Int, intensity: Int) {
+        binding.tvSizeValue.text = getString(R.string.value_dp, sizeDp)
+        binding.tvJumpIntervalValue.text = getString(R.string.value_sec, intervalSec)
+        binding.tvJumpHeightValue.text =
+            if (heightDp == 0) getString(R.string.value_jump_off) else getString(R.string.value_dp, heightDp)
+        binding.tvPetIntensityValue.text = getString(R.string.value_percent, intensity)
+    }
+
+    private fun applyPreviewSize(sizeDp: Int) {
+        val density = resources.displayMetrics.density
+        // Scale preview smoothly inside its card while the floating overlay uses full 64..240dp
+        val previewDp = 56f + ((sizeDp - CounterPrefs.MIN_MASCOT_SIZE_DP).toFloat() /
+            (CounterPrefs.MAX_MASCOT_SIZE_DP - CounterPrefs.MIN_MASCOT_SIZE_DP)) * 84f
+        val px = (previewDp * density).toInt()
+        binding.imgPreviewMascot.layoutParams = binding.imgPreviewMascot.layoutParams.apply {
+            width = px
+            height = px
+        }
+    }
+
+    private fun setupSpeechControls() {
+        binding.switchSpeechEnabled.isChecked = CounterPrefs.isSpeechEnabled(this)
+        binding.etSpeechLines.setText(CounterPrefs.getSpeechRawText(this))
+        updateSpeechCountLabel()
+
+        binding.switchSpeechEnabled.setOnCheckedChangeListener { _, isChecked ->
+            CounterPrefs.setSpeechEnabled(this, isChecked)
+        }
+
+        binding.btnSaveSpeech.setOnClickListener {
+            val raw = binding.etSpeechLines.text?.toString() ?: ""
+            CounterPrefs.setSpeechRawText(this, raw)
+            val lines = CounterPrefs.getSpeechLines(this)
+            updateSpeechCountLabel()
+            if (lines.isEmpty()) {
+                Toast.makeText(this, R.string.toast_speech_cleared, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(
+                    this,
+                    getString(R.string.toast_speech_saved, lines.size),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        binding.btnPreviewSpeech.setOnClickListener {
+            val raw = binding.etSpeechLines.text?.toString() ?: ""
+            val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+            if (lines.isEmpty()) {
+                Toast.makeText(this, R.string.toast_speech_empty, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            showPreviewBubble(lines.random())
+        }
+    }
+
+    private fun updateSpeechCountLabel() {
+        val count = CounterPrefs.getSpeechLines(this).size
+        binding.tvSpeechCountInfo.text = getString(R.string.speech_count_saved, count)
+    }
+
+    private fun showPreviewBubble(text: String) {
+        uiHandler.removeCallbacks(hidePreviewBubbleRunnable)
+        binding.tvPreviewBubble.text = text
+        val container = binding.previewBubbleContainer
+        container.animate().cancel()
+        container.visibility = View.VISIBLE
+        container.alpha = 0f
+        container.scaleX = 0.72f
+        container.scaleY = 0.72f
+        container.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(240L)
+            .setInterpolator(OvershootInterpolator(2.2f))
+            .start()
+        uiHandler.postDelayed(hidePreviewBubbleRunnable, 3_200L)
+    }
+
+    private fun hidePreviewBubble() {
+        val container = binding.previewBubbleContainer
+        container.animate().cancel()
+        container.animate()
+            .alpha(0f)
+            .scaleX(0.85f)
+            .scaleY(0.85f)
+            .setDuration(180L)
+            .withEndAction { container.visibility = View.INVISIBLE }
+            .start()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -179,11 +342,7 @@ class MainActivity : AppCompatActivity() {
 
                 MotionEvent.ACTION_CANCEL -> {
                     v.parent?.requestDisallowInterceptTouchEvent(false)
-                    if (isPetting) {
-                        previewAnimator.animatePetRelease()
-                    } else {
-                        previewAnimator.animateReleaseSoft()
-                    }
+                    if (isPetting) previewAnimator.animatePetRelease() else previewAnimator.animateReleaseSoft()
                     previewAnimator.resumeAfterInteraction()
                     true
                 }

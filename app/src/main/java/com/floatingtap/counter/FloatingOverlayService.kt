@@ -13,7 +13,9 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -22,24 +24,71 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
+import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.sin
+import kotlin.random.Random
 
 class FloatingOverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var notificationManager: NotificationManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     private var overlayView: View? = null
     private var imgMascot: ImageView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var mascotAnimator: MascotAnimator? = null
+
+    private var bubbleView: View? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
+    private var tvBubbleText: TextView? = null
+    private var imgBubbleTailTop: View? = null
+    private var imgBubbleTailBottom: View? = null
+    private var isBubbleShowing = false
+    private var lastSpeechLine: String? = null
+
     private var isOverlayRunning = false
     private var lastScreenWidth = 0
     private var lastScreenHeight = 0
+
+    // Schedules 2 speech bubbles at random timestamps inside every 60-second window
+    private val minuteSpeechRunnable = object : Runnable {
+        override fun run() {
+            if (!isOverlayRunning) return
+            val firstDelay = Random.nextLong(2_000L, 24_000L)
+            val secondDelay = Random.nextLong(34_000L, 56_000L)
+            mainHandler.postDelayed(showBubbleRunnable, firstDelay)
+            mainHandler.postDelayed(showBubbleRunnable, secondDelay)
+            mainHandler.postDelayed(this, 60_000L)
+        }
+    }
+
+    private val showBubbleRunnable = Runnable {
+        if (!isOverlayRunning) return@Runnable
+        if (!CounterPrefs.isSpeechEnabled(this)) return@Runnable
+        val lines = CounterPrefs.getSpeechLines(this)
+        if (lines.isEmpty()) return@Runnable
+
+        val candidates = if (lines.size > 1 && lastSpeechLine != null) {
+            lines.filter { it != lastSpeechLine }.ifEmpty { lines }
+        } else {
+            lines
+        }
+        val line = candidates.random()
+        lastSpeechLine = line
+        showSpeechBubble(line)
+    }
+
+    private val hideBubbleRunnable = Runnable {
+        hideSpeechBubble()
+    }
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
@@ -51,6 +100,29 @@ class FloatingOverlayService : Service() {
             CounterPrefs.KEY_IMAGE_VERSION -> {
                 imgMascot?.let { iv ->
                     iv.post { CounterPrefs.applyMascotImage(this, iv) }
+                }
+            }
+
+            CounterPrefs.KEY_MASCOT_SIZE_DP,
+            CounterPrefs.KEY_JUMP_HEIGHT_DP,
+            CounterPrefs.KEY_PET_INTENSITY -> {
+                overlayView?.post { applyMascotAppearanceAndBounds() }
+            }
+
+            CounterPrefs.KEY_JUMP_INTERVAL_SEC -> {
+                overlayView?.post {
+                    mascotAnimator?.applyConfigFromPrefs()
+                    mascotAnimator?.rescheduleIdleLoop()
+                }
+            }
+
+            CounterPrefs.KEY_SPEECH_ENABLED,
+            CounterPrefs.KEY_SPEECH_LINES -> {
+                overlayView?.post {
+                    if (!CounterPrefs.isSpeechEnabled(this) || CounterPrefs.getSpeechLines(this).isEmpty()) {
+                        hideSpeechBubble(immediate = true)
+                    }
+                    restartSpeechSchedule()
                 }
             }
         }
@@ -83,12 +155,14 @@ class FloatingOverlayService : Service() {
             showOverlay()
         } else {
             imgMascot?.let { CounterPrefs.applyMascotImage(this, it) }
+            applyMascotAppearanceAndBounds()
             updateNotification(CounterPrefs.getCount(this))
         }
 
         isOverlayRunning = true
         isServiceRunning = true
         CounterPrefs.setRunning(this, true)
+        restartSpeechSchedule()
         return START_STICKY
     }
 
@@ -125,10 +199,14 @@ class FloatingOverlayService : Service() {
             lastScreenWidth = newW
             lastScreenHeight = newH
             runCatching { windowManager.updateViewLayout(view, params) }
+            if (isBubbleShowing) {
+                repositionBubble()
+            }
         }
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
         CounterPrefs.prefs(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         removeOverlay()
         isOverlayRunning = false
@@ -138,6 +216,110 @@ class FloatingOverlayService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun restartSpeechSchedule() {
+        mainHandler.removeCallbacks(minuteSpeechRunnable)
+        mainHandler.removeCallbacks(showBubbleRunnable)
+        if (!isOverlayRunning) return
+        if (!CounterPrefs.isSpeechEnabled(this)) return
+        if (CounterPrefs.getSpeechLines(this).isEmpty()) return
+        mainHandler.post(minuteSpeechRunnable)
+    }
+
+    private fun showSpeechBubble(text: String) {
+        val bView = bubbleView ?: return
+        val bText = tvBubbleText ?: return
+        bText.text = text
+
+        mainHandler.removeCallbacks(hideBubbleRunnable)
+        bView.animate().cancel()
+
+        // Measure before positioning so we place it accurately above/below the mascot
+        val maxW = (240 * resources.displayMetrics.density).toInt()
+        bView.measure(
+            View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        repositionBubble(bView.measuredWidth, bView.measuredHeight)
+
+        bView.visibility = View.VISIBLE
+        bView.alpha = 0f
+        bView.scaleX = 0.72f
+        bView.scaleY = 0.72f
+        bView.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(240L)
+            .setInterpolator(OvershootInterpolator(2.2f))
+            .start()
+        isBubbleShowing = true
+
+        mainHandler.postDelayed(hideBubbleRunnable, BUBBLE_VISIBLE_MS)
+    }
+
+    private fun hideSpeechBubble(immediate: Boolean = false) {
+        val bView = bubbleView ?: return
+        mainHandler.removeCallbacks(hideBubbleRunnable)
+        bView.animate().cancel()
+        isBubbleShowing = false
+        if (immediate || bView.visibility != View.VISIBLE) {
+            bView.visibility = View.INVISIBLE
+            bView.alpha = 0f
+            return
+        }
+        bView.animate()
+            .alpha(0f)
+            .scaleX(0.84f)
+            .scaleY(0.84f)
+            .setDuration(200L)
+            .withEndAction {
+                if (!isBubbleShowing) {
+                    bView.visibility = View.INVISIBLE
+                }
+            }
+            .start()
+    }
+
+    private fun repositionBubble(measuredW: Int? = null, measuredH: Int? = null) {
+        val bView = bubbleView ?: return
+        val bParams = bubbleParams ?: return
+        val mView = overlayView ?: return
+        val mParams = layoutParams ?: return
+        val mImage = imgMascot ?: return
+
+        val density = resources.displayMetrics.density
+        val (screenW, screenH) = getScreenSize()
+        val bw = measuredW ?: if (bView.width > 0) bView.width else bView.measuredWidth
+        val bh = measuredH ?: if (bView.height > 0) bView.height else bView.measuredHeight
+        if (bw <= 0 || bh <= 0) return
+
+        val mascotSizePx = (CounterPrefs.getMascotSizeDp(this) * density).toInt()
+        val mascotCenterX = mParams.x + mView.paddingLeft + (if (mImage.width > 0) mImage.width else mascotSizePx) / 2
+        val mascotVisualTop = mParams.y + mView.paddingTop
+        val mascotVisualBottom = mascotVisualTop + (if (mImage.height > 0) mImage.height else mascotSizePx)
+
+        val marginEdge = (8 * density).toInt()
+        val gap = (4 * density).toInt()
+
+        val showBelow = mascotVisualTop - bh - gap < (24 * density).toInt()
+        imgBubbleTailTop?.visibility = if (showBelow) View.VISIBLE else View.GONE
+        imgBubbleTailBottom?.visibility = if (showBelow) View.GONE else View.VISIBLE
+
+        val desiredX = mascotCenterX - bw / 2
+        val desiredY = if (showBelow) {
+            mascotVisualBottom + gap
+        } else {
+            mascotVisualTop - bh - gap
+        }
+
+        val maxX = (screenW - bw - marginEdge).coerceAtLeast(marginEdge)
+        val maxY = (screenH - bh - marginEdge).coerceAtLeast(marginEdge)
+        bParams.x = desiredX.coerceIn(marginEdge, maxX)
+        bParams.y = desiredY.coerceIn(marginEdge, maxY)
+
+        runCatching { windowManager.updateViewLayout(bView, bParams) }
+    }
 
     private fun startAsForeground(count: Int) {
         val notification = buildNotification(count)
@@ -206,23 +388,79 @@ class FloatingOverlayService : Service() {
         notificationManager.notify(NOTIFICATION_ID, buildNotification(count))
     }
 
+    private fun computeOverlayPadding(sizePx: Int, jumpHeightDp: Int, petIntensity: Int): QuadPadding {
+        val density = resources.displayMetrics.density
+        val padTop = max((24 * density).toInt(), ((jumpHeightDp + 16) * density).toInt())
+        val padBottom = (10 * density).toInt()
+        val extraTiltPad = (sizePx * 0.18f * (petIntensity / 100f).coerceAtMost(1.8f)).toInt()
+        val padSide = max((14 * density).toInt(), extraTiltPad)
+        return QuadPadding(padSide, padTop, padSide, padBottom)
+    }
+
+    private data class QuadPadding(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+    private fun applyMascotAppearanceAndBounds() {
+        val root = overlayView ?: return
+        val iv = imgMascot ?: return
+        val params = layoutParams ?: return
+        val density = resources.displayMetrics.density
+
+        val sizeDp = CounterPrefs.getMascotSizeDp(this)
+        val jumpHeightDp = CounterPrefs.getJumpHeightDp(this)
+        val petIntensity = CounterPrefs.getPetIntensity(this)
+        val sizePx = (sizeDp * density).toInt()
+
+        iv.layoutParams = iv.layoutParams.apply {
+            width = sizePx
+            height = sizePx
+        }
+        val pad = computeOverlayPadding(sizePx, jumpHeightDp, petIntensity)
+        root.setPadding(pad.left, pad.top, pad.right, pad.bottom)
+        mascotAnimator?.applyConfigFromPrefs()
+
+        root.post {
+            val (clampedX, clampedY) = clampToScreen(params.x, params.y, root)
+            params.x = clampedX
+            params.y = clampedY
+            runCatching { windowManager.updateViewLayout(root, params) }
+            if (isBubbleShowing) {
+                repositionBubble()
+            }
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun showOverlay() {
-        val view = LayoutInflater.from(this).inflate(R.layout.overlay_floating_mascot, null)
+        val inflater = LayoutInflater.from(this)
+        val view = inflater.inflate(R.layout.overlay_floating_mascot, null)
         val mascotView = view.findViewById<ImageView>(R.id.imgMascot)
         CounterPrefs.applyMascotImage(this, mascotView)
 
-        val animator = MascotAnimator(mascotView)
         val density = resources.displayMetrics.density
+        val sizeDp = CounterPrefs.getMascotSizeDp(this)
+        val jumpHeightDp = CounterPrefs.getJumpHeightDp(this)
+        val petIntensity = CounterPrefs.getPetIntensity(this)
+        val sizePx = (sizeDp * density).toInt()
+        val pad = computeOverlayPadding(sizePx, jumpHeightDp, petIntensity)
+
+        mascotView.layoutParams = mascotView.layoutParams.apply {
+            width = sizePx
+            height = sizePx
+        }
+        view.setPadding(pad.left, pad.top, pad.right, pad.bottom)
+
+        val animator = MascotAnimator(mascotView).apply { applyConfigFromPrefs() }
         val (screenW, screenH) = getScreenSize()
         lastScreenWidth = screenW
         lastScreenHeight = screenH
 
-        val defaultX = (screenW - (132 * density).toInt()) / 2
+        val estW = sizePx + pad.left + pad.right
+        val estH = sizePx + pad.top + pad.bottom
+        val defaultX = (screenW - estW) / 2
         val defaultY = (screenH * 0.28f).toInt()
         val savedPos = CounterPrefs.getPosition(this)
-        val maxXInit = (screenW - (132 * density).toInt()).coerceAtLeast(0)
-        val maxYInit = (screenH - (138 * density).toInt()).coerceAtLeast(0)
+        val maxXInit = (screenW - estW).coerceAtLeast(0)
+        val maxYInit = (screenH - estH).coerceAtLeast(0)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -237,10 +475,28 @@ class FloatingOverlayService : Service() {
             y = (savedPos?.second ?: defaultY).coerceIn(0, maxYInit)
         }
 
+        // Separate non-touchable speech bubble window so it never steals touches or shifts the mascot
+        val bView = inflater.inflate(R.layout.overlay_speech_bubble, null)
+        bView.visibility = View.INVISIBLE
+        bView.alpha = 0f
+        val bParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = 0
+        }
+
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         val petDirThreshold = 10f * density
-        val petMaxVerticalDrift = 52f * density
-        val petMaxStartDistance = 76f * density
+        val petMaxVerticalDrift = 56f * density
+        val petMaxStartDistance = 84f * density
 
         var initialX = 0
         var initialY = 0
@@ -281,7 +537,6 @@ class FloatingOverlayService : Service() {
                     val stepDx = event.rawX - prevTouchX
                     prevTouchX = event.rawX
 
-                    // Detect horizontal back-and-forth rubbing for petting gesture
                     val stepDir = when {
                         stepDx > 1.5f -> 1
                         stepDx < -1.5f -> -1
@@ -314,6 +569,7 @@ class FloatingOverlayService : Service() {
                         params.x = initialX
                         params.y = initialY
                         runCatching { windowManager.updateViewLayout(view, params) }
+                        if (isBubbleShowing) repositionBubble()
                         v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     }
 
@@ -336,6 +592,7 @@ class FloatingOverlayService : Service() {
                             params.x = clampedX
                             params.y = clampedY
                             runCatching { windowManager.updateViewLayout(view, params) }
+                            if (isBubbleShowing) repositionBubble()
                         }
                     }
                     true
@@ -343,9 +600,7 @@ class FloatingOverlayService : Service() {
 
                 MotionEvent.ACTION_UP -> {
                     when {
-                        isPetting -> {
-                            animator.animatePetRelease()
-                        }
+                        isPetting -> animator.animatePetRelease()
 
                         isDragging -> {
                             CounterPrefs.savePosition(this, params.x, params.y)
@@ -364,11 +619,7 @@ class FloatingOverlayService : Service() {
                 }
 
                 MotionEvent.ACTION_CANCEL -> {
-                    if (isPetting) {
-                        animator.animatePetRelease()
-                    } else {
-                        animator.animateReleaseSoft()
-                    }
+                    if (isPetting) animator.animatePetRelease() else animator.animateReleaseSoft()
                     animator.resumeAfterInteraction()
                     true
                 }
@@ -382,7 +633,14 @@ class FloatingOverlayService : Service() {
         layoutParams = params
         mascotAnimator = animator
 
+        bubbleView = bView
+        bubbleParams = bParams
+        tvBubbleText = bView.findViewById(R.id.tvBubbleText)
+        imgBubbleTailTop = bView.findViewById(R.id.imgBubbleTailTop)
+        imgBubbleTailBottom = bView.findViewById(R.id.imgBubbleTailBottom)
+
         windowManager.addView(view, params)
+        windowManager.addView(bView, bParams)
         animator.startIdleLoop()
     }
 
@@ -398,8 +656,11 @@ class FloatingOverlayService : Service() {
 
     private fun getOverlaySize(view: View): Pair<Int, Int> {
         val density = resources.displayMetrics.density
-        val w = if (view.width > 0) view.width else (132 * density).toInt()
-        val h = if (view.height > 0) view.height else (138 * density).toInt()
+        val sizePx = (CounterPrefs.getMascotSizeDp(this) * density).toInt()
+        val estW = sizePx + view.paddingLeft + view.paddingRight
+        val estH = sizePx + view.paddingTop + view.paddingBottom
+        val w = if (view.width > 0) view.width else estW
+        val h = if (view.height > 0) view.height else estH
         return w to h
     }
 
@@ -416,9 +677,19 @@ class FloatingOverlayService : Service() {
     private fun removeOverlay() {
         mascotAnimator?.release()
         mascotAnimator = null
+        bubbleView?.let { bv ->
+            bv.animate().cancel()
+            runCatching { windowManager.removeView(bv) }
+        }
         overlayView?.let { view ->
             runCatching { windowManager.removeView(view) }
         }
+        bubbleView = null
+        bubbleParams = null
+        tvBubbleText = null
+        imgBubbleTailTop = null
+        imgBubbleTailBottom = null
+        isBubbleShowing = false
         overlayView = null
         imgMascot = null
         layoutParams = null
@@ -427,6 +698,7 @@ class FloatingOverlayService : Service() {
     companion object {
         private const val CHANNEL_ID = "floating_mascot_channel"
         private const val NOTIFICATION_ID = 1001
+        private const val BUBBLE_VISIBLE_MS = 3_800L
         const val ACTION_START = "com.floatingtap.counter.ACTION_START"
         const val ACTION_STOP = "com.floatingtap.counter.ACTION_STOP"
 

@@ -13,7 +13,7 @@
         android:orientation="vertical"
         android:paddingHorizontal="20dp"
         android:paddingTop="24dp"
-        android:paddingBottom="32dp">
+        android:paddingBottom="36dp">
 
         <TextView
             android:layout_width="wrap_content"
@@ -46,21 +46,56 @@
             android:paddingVertical="22dp">
 
             <FrameLayout
-                android:layout_width="180dp"
-                android:layout_height="168dp"
+                android:layout_width="224dp"
+                android:layout_height="224dp"
                 android:background="@drawable/bg_soft_card"
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
                 <ImageView
                     android:id="@+id/imgPreviewMascot"
-                    android:layout_width="116dp"
-                    android:layout_height="116dp"
+                    android:layout_width="108dp"
+                    android:layout_height="108dp"
                     android:layout_gravity="center_horizontal|bottom"
                     android:layout_marginBottom="16dp"
                     android:contentDescription="@string/content_desc_mascot"
                     android:scaleType="fitCenter"
                     android:src="@drawable/mascot_character" />
+
+                <LinearLayout
+                    android:id="@+id/previewBubbleContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal|top"
+                    android:layout_marginTop="10dp"
+                    android:alpha="0"
+                    android:elevation="8dp"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:visibility="invisible">
+
+                    <TextView
+                        android:id="@+id/tvPreviewBubble"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_speech_bubble"
+                        android:elevation="4dp"
+                        android:gravity="center"
+                        android:maxWidth="188dp"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="7dp"
+                        android:textColor="@color/brown_ink"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="9dp"
+                        android:layout_marginTop="-1.5dp"
+                        android:elevation="5dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_speech_tail" />
+                </LinearLayout>
             </FrameLayout>
 
             <LinearLayout
@@ -176,7 +211,7 @@
             android:id="@+id/btnToggleOverlay"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="18dp"
             android:text="@string/btn_start_overlay"
             android:textColor="@android:color/white"
             android:textSize="16sp"
@@ -197,11 +232,298 @@
             app:cornerRadius="16dp"
             app:strokeColor="@color/divider_warm" />
 
+        <!-- Size & Motion Customization Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/bg_white_card"
+            android:orientation="vertical"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="18dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/section_customize_title"
+                android:textColor="@color/brown_ink"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <!-- Mascot Size Slider -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/label_mascot_size"
+                    android:textColor="@color/brown_ink"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvSizeValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:textColor="@color/accent_coral_dark"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/sliderSize"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:stepSize="4"
+                android:value="108"
+                android:valueFrom="64"
+                android:valueTo="240"
+                app:labelBehavior="gone"
+                app:thumbColor="@color/accent_coral"
+                app:trackColorActive="@color/accent_coral"
+                app:trackColorInactive="@color/accent_peach_soft" />
+
+            <!-- Jump Interval Slider -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/label_jump_interval"
+                    android:textColor="@color/brown_ink"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvJumpIntervalValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:textColor="@color/accent_coral_dark"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/sliderJumpInterval"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:stepSize="1"
+                android:value="4"
+                android:valueFrom="1"
+                android:valueTo="15"
+                app:labelBehavior="gone"
+                app:thumbColor="@color/accent_coral"
+                app:trackColorActive="@color/accent_coral"
+                app:trackColorInactive="@color/accent_peach_soft" />
+
+            <!-- Jump Height Slider -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/label_jump_height"
+                    android:textColor="@color/brown_ink"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvJumpHeightValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:textColor="@color/accent_coral_dark"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/sliderJumpHeight"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:stepSize="2"
+                android:value="22"
+                android:valueFrom="0"
+                android:valueTo="60"
+                app:labelBehavior="gone"
+                app:thumbColor="@color/accent_coral"
+                app:trackColorActive="@color/accent_coral"
+                app:trackColorInactive="@color/accent_peach_soft" />
+
+            <!-- Petting Intensity Slider -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/label_pet_intensity"
+                    android:textColor="@color/brown_ink"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/tvPetIntensityValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:textColor="@color/accent_coral_dark"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/sliderPetIntensity"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:stepSize="10"
+                android:value="100"
+                android:valueFrom="20"
+                android:valueTo="200"
+                app:labelBehavior="gone"
+                app:thumbColor="@color/accent_coral"
+                app:trackColorActive="@color/accent_coral"
+                app:trackColorInactive="@color/accent_peach_soft" />
+
+        </LinearLayout>
+
+        <!-- Custom Speech Bubble Phrases Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_white_card"
+            android:orientation="vertical"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="18dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/section_speech_title"
+                        android:textColor="@color/brown_ink"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/speech_subtitle"
+                        android:textColor="@color/brown_muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchSpeechEnabled"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true" />
+            </LinearLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                app:boxBackgroundColor="@color/bg_cream"
+                app:boxCornerRadiusBottomEnd="14dp"
+                app:boxCornerRadiusBottomStart="14dp"
+                app:boxCornerRadiusTopEnd="14dp"
+                app:boxCornerRadiusTopStart="14dp"
+                app:boxStrokeColor="@color/accent_coral">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etSpeechLines"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top|start"
+                    android:hint="@string/speech_hint"
+                    android:inputType="textMultiLine|textCapSentences"
+                    android:maxLines="6"
+                    android:minLines="3"
+                    android:textColor="@color/brown_ink"
+                    android:textSize="14sp" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <TextView
+                android:id="@+id/tvSpeechCountInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="@color/brown_muted"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSaveSpeech"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/btn_save_speech"
+                    android:textColor="@android:color/white"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/accent_coral"
+                    app:cornerRadius="14dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPreviewSpeech"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:text="@string/btn_preview_speech"
+                    android:textColor="@color/accent_coral_dark"
+                    android:textSize="14sp"
+                    app:backgroundTint="@color/accent_peach_soft"
+                    app:cornerRadius="14dp" />
+            </LinearLayout>
+
+        </LinearLayout>
+
         <!-- Usage Tips Card -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="18dp"
             android:background="@drawable/bg_soft_card"
             android:lineSpacingExtra="6dp"
             android:paddingHorizontal="18dp"

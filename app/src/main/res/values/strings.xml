@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">말랑 카운터</string>
+    <string name="subtitle">다른 앱 위에 캐릭터를 띄워 터치 횟수를 세어보세요</string>
+    <string name="current_count_label">저장된 터치 횟수</string>
+    <string name="permission_title">다른 앱 위에 표시 권한</string>
+    <string name="permission_granted">권한이 허용되어 있어요</string>
+    <string name="permission_needed">캐릭터를 띄우려면 권한 허용이 필요해요</string>
+    <string name="btn_grant_permission">권한 설정하기</string>
+    <string name="btn_start_overlay">캐릭터 띄우기</string>
+    <string name="btn_stop_overlay">캐릭터 끄기</string>
+    <string name="btn_reset_count">숫자 초기화</string>
+    <string name="tip_text">• 캐릭터를 누르면 살짝 눌리며 숫자가 1 올라가요.\n• 캐릭터를 끌어서 원하는 위치로 옮길 수 있어요.\n• 캐릭터 오른쪽 위의 × 버튼으로 바로 끌 수 있어요.\n• 앱을 닫아도 숫자는 자동으로 저장돼요.</string>
+    <string name="reset_dialog_title">숫자를 초기화할까요?</string>
+    <string name="reset_dialog_message">저장된 터치 횟수가 0으로 바뀝니다.</string>
+    <string name="reset_confirm">초기화</string>
+    <string name="cancel">취소</string>
+    <string name="notification_channel_name">플로팅 캐릭터 알림</string>
+    <string name="notification_channel_desc">다른 앱 위에 캐릭터를 띄우는 동안 표시되는 알림입니다.</string>
+    <string name="notification_title">말랑 카운터 실행 중</string>
+    <string name="notification_text">현재 횟수: %1$d회 (탭해서 앱 열기)</string>
+    <string name="notification_action_stop">끄기</string>
+    <string name="toast_permission_required">먼저 \'다른 앱 위에 표시\' 권한을 허용해 주세요.</string>
+    <string name="toast_reset_done">숫자가 0으로 초기화됐어요.</string>
+    <string name="content_desc_mascot">말랑 캐릭터</string>
+    <string name="content_desc_close">캐릭터 끄기</string>
+</resources>

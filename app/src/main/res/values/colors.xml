@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_cream">#FFF9F2</color>
+    <color name="card_white">#FFFFFF</color>
+    <color name="accent_coral">#FF8A65</color>
+    <color name="accent_coral_dark">#E66B45</color>
+    <color name="accent_peach_soft">#FFF0E5</color>
+    <color name="brown_ink">#3D2B24</color>
+    <color name="brown_muted">#7E665C</color>
+    <color name="status_green">#2E9E63</color>
+    <color name="status_green_bg">#E8F7EF</color>
+    <color name="status_amber">#C77700</color>
+    <color name="status_amber_bg">#FFF4DF</color>
+    <color name="stop_red">#E05252</color>
+    <color name="stop_red_bg">#FDECEC</color>
+    <color name="divider_warm">#EFE4DA</color>
+    <color name="ic_launcher_background">#FFF1E4</color>
+</resources>
